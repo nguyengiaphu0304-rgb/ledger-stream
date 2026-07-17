@@ -19,4 +19,9 @@ SQLite transactions protect against partial multi-table writes and coordinate lo
 Startup rejects symlink paths, unversioned databases with existing tables, unsupported versions and
 schema-column drift. Migration IDs reject changed source fingerprints. SQLite does not protect
 against a malicious host, copied/rolled-back database files, disk exhaustion or an unauthenticated
-source publisher; journal postings are not yet migrated into this adapter.
+source publisher.
+
+Schema version 2 uses foreign keys for source events, correction targets and child ownership.
+Domain reconstruction detects corrupted posting amounts, directions, order, balance or content hash.
+The v1-to-v2 DDL migration is transactional and has rollback evidence. Residual threats include
+malicious database administrators, disk rollback/exhaustion and unavailable backup recovery.

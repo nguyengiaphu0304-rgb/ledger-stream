@@ -19,7 +19,13 @@ hooks cover temporary creation, post-flush and pre-replace recovery boundaries. 
 not production retry controls.
 
 `sqlite_store` is the transactional boundary for ledger events and quarantine evidence. Startup
-accepts only a new database or schema version 1 with the exact expected tables and columns. A batch
+accepts a new database, atomically upgrades a valid schema version 1, or validates schema version 2
+against the exact expected tables and columns. A batch
 uses `BEGIN IMMEDIATE`; conflicts or injected failures roll back every table. JSONL migration records
 the SHA-256 of both source files under a caller-supplied migration ID, making exact replay a no-op and
-source drift an error. Journal entry persistence remains deliberately outside this milestone.
+source drift an error.
+
+Schema version 2 adds normalized `journal_entries`, `entry_sources` and `postings`. Source-event and
+correction foreign keys are enforced in the same transaction as new events and quarantine evidence.
+Reads rebuild domain objects rather than trusting stored totals. A valid version-1 database upgrades
+with transactional DDL; an injected pre-version failure restores the complete version-1 schema.

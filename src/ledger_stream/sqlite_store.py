@@ -9,7 +9,7 @@ from enum import StrEnum
 from hashlib import sha256
 from pathlib import Path
 
-from .journal import QuarantineItem, QuarantineReason
+from .journal import Direction, JournalEntry, Posting, QuarantineItem, QuarantineReason
 from .model import LedgerEvent, Money, ValidationError
 from .quarantine import read_quarantine
 from .store import read_ledger
@@ -33,14 +33,21 @@ class MigrationConflictError(SQLiteStoreError):
 
 class TransactionStage(StrEnum):
     AFTER_EVENTS = "after_events"
+    AFTER_JOURNAL = "after_journal"
     AFTER_QUARANTINE = "after_quarantine"
     BEFORE_COMMIT = "before_commit"
+
+
+class SchemaMigrationStage(StrEnum):
+    AFTER_V2_TABLES = "after_v2_tables"
 
 
 @dataclass(frozen=True, slots=True)
 class TransactionMetrics:
     events_inserted: int
     event_duplicates: int
+    journal_entries_inserted: int
+    journal_entry_duplicates: int
     quarantine_inserted: int
     quarantine_duplicates: int
 
@@ -48,6 +55,8 @@ class TransactionMetrics:
         return {
             "event_duplicates": self.event_duplicates,
             "events_inserted": self.events_inserted,
+            "journal_entries_inserted": self.journal_entries_inserted,
+            "journal_entry_duplicates": self.journal_entry_duplicates,
             "quarantine_duplicates": self.quarantine_duplicates,
             "quarantine_inserted": self.quarantine_inserted,
         }
@@ -61,9 +70,9 @@ class MigrationResult:
     metrics: TransactionMetrics
 
 
-_SCHEMA_VERSION = 1
+_SCHEMA_VERSION = 2
 _HASH_LENGTH = 64
-_TABLE_COLUMNS = {
+_TABLE_COLUMNS_V1 = {
     "events": (
         "event_id",
         "occurred_at",
@@ -75,6 +84,18 @@ _TABLE_COLUMNS = {
     ),
     "migrations": ("migration_id", "ledger_sha256", "quarantine_sha256"),
     "quarantine": ("item_id", "reason", "content_hash"),
+}
+_TABLE_COLUMNS = {
+    **_TABLE_COLUMNS_V1,
+    "entry_sources": ("entry_id", "position", "event_id"),
+    "journal_entries": (
+        "entry_id",
+        "occurred_at",
+        "correction_of",
+        "correction_reason",
+        "content_hash",
+    ),
+    "postings": ("entry_id", "position", "account_ref", "direction", "amount", "currency"),
 }
 
 
@@ -113,10 +134,16 @@ def _source_bytes(path: Path, *, max_bytes: int = 8 * 1024 * 1024) -> bytes:
 
 
 class SQLiteStore:
-    """Single-database transactional adapter for events and quarantine evidence."""
+    """Transactional adapter for events, journals, and quarantine evidence."""
 
-    def __init__(self, path: Path) -> None:
+    def __init__(
+        self,
+        path: Path,
+        *,
+        schema_fault_injector: Callable[[SchemaMigrationStage], None] | None = None,
+    ) -> None:
         self.path = path
+        self._schema_fault_injector = schema_fault_injector
         self._initialize()
 
     def _connect(self) -> sqlite3.Connection:
@@ -144,13 +171,43 @@ class SQLiteStore:
             }
             if version == 0 and tables:
                 raise SQLiteSchemaError("unversioned database contains existing tables")
-            if version not in (0, _SCHEMA_VERSION):
+            if version not in (0, 1, _SCHEMA_VERSION):
                 raise SQLiteSchemaError(f"unsupported database schema version: {version}")
             if version == 0:
                 connection.execute("BEGIN IMMEDIATE")
                 try:
-                    connection.execute(
-                        """CREATE TABLE events (
+                    self._create_v1_tables(connection)
+                    self._create_v2_tables(connection)
+                    if self._schema_fault_injector is not None:
+                        self._schema_fault_injector(SchemaMigrationStage.AFTER_V2_TABLES)
+                    connection.execute("PRAGMA user_version = 2")
+                    connection.commit()
+                except Exception:
+                    connection.rollback()
+                    raise
+            elif version == 1:
+                connection.execute("BEGIN IMMEDIATE")
+                try:
+                    self._validate_tables(connection, tables, _TABLE_COLUMNS_V1, version=1)
+                    self._create_v2_tables(connection)
+                    if self._schema_fault_injector is not None:
+                        self._schema_fault_injector(SchemaMigrationStage.AFTER_V2_TABLES)
+                    connection.execute("PRAGMA user_version = 2")
+                    connection.commit()
+                except Exception:
+                    connection.rollback()
+                    raise
+            else:
+                self._validate_tables(connection, tables, _TABLE_COLUMNS, version=2)
+        except sqlite3.DatabaseError as error:
+            raise SQLiteSchemaError("database schema validation failed") from error
+        finally:
+            connection.close()
+
+    @staticmethod
+    def _create_v1_tables(connection: sqlite3.Connection) -> None:
+        connection.execute(
+            """CREATE TABLE events (
                             event_id TEXT PRIMARY KEY,
                             occurred_at TEXT NOT NULL,
                             account_ref TEXT NOT NULL,
@@ -159,42 +216,76 @@ class SQLiteStore:
                             description TEXT NOT NULL,
                             content_hash TEXT NOT NULL
                         )"""
-                    )
-                    connection.execute(
-                        """CREATE TABLE quarantine (
+        )
+        connection.execute(
+            """CREATE TABLE quarantine (
                             item_id TEXT PRIMARY KEY,
                             reason TEXT NOT NULL,
                             content_hash TEXT NOT NULL
                         )"""
-                    )
-                    connection.execute(
-                        """CREATE TABLE migrations (
+        )
+        connection.execute(
+            """CREATE TABLE migrations (
                             migration_id TEXT PRIMARY KEY,
                             ledger_sha256 TEXT NOT NULL,
                             quarantine_sha256 TEXT NOT NULL
                         )"""
-                    )
-                    connection.execute("PRAGMA user_version = 1")
-                    connection.commit()
-                except Exception:
-                    connection.rollback()
-                    raise
-            else:
-                required = {"events", "migrations", "quarantine"}
-                if tables != required:
-                    raise SQLiteSchemaError("database tables do not match schema version 1")
-                for table, expected in _TABLE_COLUMNS.items():
-                    actual = tuple(
-                        row[1] for row in connection.execute(f"PRAGMA table_info({table})")
-                    )
-                    if actual != expected:
-                        raise SQLiteSchemaError(
-                            f"database columns do not match schema version 1: {table}"
-                        )
-        except sqlite3.DatabaseError as error:
-            raise SQLiteSchemaError("database schema validation failed") from error
-        finally:
-            connection.close()
+        )
+
+    @staticmethod
+    def _create_v2_tables(connection: sqlite3.Connection) -> None:
+        connection.execute(
+            """CREATE TABLE journal_entries (
+                entry_id TEXT PRIMARY KEY,
+                occurred_at TEXT NOT NULL,
+                correction_of TEXT,
+                correction_reason TEXT,
+                content_hash TEXT NOT NULL,
+                FOREIGN KEY (correction_of) REFERENCES journal_entries(entry_id)
+                    DEFERRABLE INITIALLY DEFERRED
+            )"""
+        )
+        connection.execute(
+            """CREATE TABLE entry_sources (
+                entry_id TEXT NOT NULL,
+                position INTEGER NOT NULL,
+                event_id TEXT NOT NULL,
+                PRIMARY KEY (entry_id, position),
+                UNIQUE (entry_id, event_id),
+                FOREIGN KEY (entry_id) REFERENCES journal_entries(entry_id),
+                FOREIGN KEY (event_id) REFERENCES events(event_id)
+            )"""
+        )
+        connection.execute(
+            """CREATE TABLE postings (
+                entry_id TEXT NOT NULL,
+                position INTEGER NOT NULL,
+                account_ref TEXT NOT NULL,
+                direction TEXT NOT NULL,
+                amount TEXT NOT NULL,
+                currency TEXT NOT NULL,
+                PRIMARY KEY (entry_id, position),
+                UNIQUE (entry_id, account_ref, direction),
+                FOREIGN KEY (entry_id) REFERENCES journal_entries(entry_id)
+            )"""
+        )
+
+    @staticmethod
+    def _validate_tables(
+        connection: sqlite3.Connection,
+        tables: set[str],
+        contract: dict[str, tuple[str, ...]],
+        *,
+        version: int,
+    ) -> None:
+        if tables != set(contract):
+            raise SQLiteSchemaError(f"database tables do not match schema version {version}")
+        for table, expected in contract.items():
+            actual = tuple(row[1] for row in connection.execute(f"PRAGMA table_info({table})"))
+            if actual != expected:
+                raise SQLiteSchemaError(
+                    f"database columns do not match schema version {version}: {table}"
+                )
 
     @staticmethod
     def _write_events(
@@ -273,14 +364,113 @@ class SQLiteStore:
             inserted += 1
         return inserted, duplicates
 
+    @staticmethod
+    def _read_journal_entry(connection: sqlite3.Connection, entry_id: str) -> JournalEntry | None:
+        row = connection.execute(
+            "SELECT * FROM journal_entries WHERE entry_id = ?", (entry_id,)
+        ).fetchone()
+        if row is None:
+            return None
+        source_ids = tuple(
+            value["event_id"]
+            for value in connection.execute(
+                "SELECT event_id FROM entry_sources WHERE entry_id = ? ORDER BY position",
+                (entry_id,),
+            )
+        )
+        postings = tuple(
+            Posting(
+                account_ref=value["account_ref"],
+                direction=Direction(value["direction"]),
+                money=Money(Decimal(value["amount"]), value["currency"]),
+            )
+            for value in connection.execute(
+                "SELECT * FROM postings WHERE entry_id = ? ORDER BY position", (entry_id,)
+            )
+        )
+        entry = JournalEntry(
+            entry_id=row["entry_id"],
+            occurred_at=datetime.fromisoformat(row["occurred_at"]),
+            source_event_ids=source_ids,
+            postings=postings,
+            correction_of=row["correction_of"],
+            correction_reason=row["correction_reason"],
+        )
+        if entry.content_hash != row["content_hash"]:
+            raise SQLiteSchemaError("stored journal content hash mismatch")
+        return entry
+
+    @classmethod
+    def _write_journal(
+        cls, connection: sqlite3.Connection, entries: Iterable[JournalEntry]
+    ) -> tuple[int, int]:
+        inserted = 0
+        duplicates = 0
+        for entry in entries:
+            prior = cls._read_journal_entry(connection, entry.entry_id)
+            if prior is not None:
+                if prior != entry:
+                    raise SQLiteConflictError(f"conflicting journal identity: {entry.entry_id}")
+                duplicates += 1
+                continue
+            known_events = {
+                row["event_id"]
+                for row in connection.execute(
+                    f"SELECT event_id FROM events WHERE event_id IN "
+                    f"({','.join('?' for _ in entry.source_event_ids)})",
+                    entry.source_event_ids,
+                )
+            }
+            if known_events != set(entry.source_event_ids):
+                raise SQLiteConflictError(f"unknown source event for journal: {entry.entry_id}")
+            connection.execute(
+                """INSERT INTO journal_entries
+                (entry_id, occurred_at, correction_of, correction_reason, content_hash)
+                VALUES (?, ?, ?, ?, ?)""",
+                (
+                    entry.entry_id,
+                    entry.occurred_at.isoformat(),
+                    entry.correction_of,
+                    entry.correction_reason,
+                    entry.content_hash,
+                ),
+            )
+            connection.executemany(
+                "INSERT INTO entry_sources (entry_id, position, event_id) VALUES (?, ?, ?)",
+                (
+                    (entry.entry_id, position, event_id)
+                    for position, event_id in enumerate(entry.source_event_ids)
+                ),
+            )
+            connection.executemany(
+                """INSERT INTO postings
+                (entry_id, position, account_ref, direction, amount, currency)
+                VALUES (?, ?, ?, ?, ?, ?)""",
+                (
+                    (
+                        entry.entry_id,
+                        position,
+                        posting.account_ref,
+                        posting.direction.value,
+                        posting.money.canonical_amount(),
+                        posting.money.currency,
+                    )
+                    for position, posting in enumerate(entry.postings)
+                ),
+            )
+            inserted += 1
+        return inserted, duplicates
+
     def apply(
         self,
         events: Iterable[LedgerEvent],
         quarantine: Iterable[QuarantineItem],
         *,
+        entries: Iterable[JournalEntry] = (),
         fault_injector: Callable[[TransactionStage], None] | None = None,
     ) -> TransactionMetrics:
         event_values = tuple(events)
+        entry_values = tuple(entries)
         quarantine_values = tuple(quarantine)
         connection = self._connect()
         try:
@@ -288,17 +478,51 @@ class SQLiteStore:
             event_counts = self._write_events(connection, event_values)
             if fault_injector is not None:
                 fault_injector(TransactionStage.AFTER_EVENTS)
+            journal_counts = self._write_journal(connection, entry_values)
+            if fault_injector is not None:
+                fault_injector(TransactionStage.AFTER_JOURNAL)
             quarantine_counts = self._write_quarantine(connection, quarantine_values)
             if fault_injector is not None:
                 fault_injector(TransactionStage.AFTER_QUARANTINE)
                 fault_injector(TransactionStage.BEFORE_COMMIT)
             connection.commit()
             return TransactionMetrics(
-                event_counts[0], event_counts[1], quarantine_counts[0], quarantine_counts[1]
+                event_counts[0],
+                event_counts[1],
+                journal_counts[0],
+                journal_counts[1],
+                quarantine_counts[0],
+                quarantine_counts[1],
             )
+        except sqlite3.IntegrityError as error:
+            connection.rollback()
+            raise SQLiteConflictError("journal relational constraint failed") from error
         except Exception:
             connection.rollback()
             raise
+        finally:
+            connection.close()
+
+    def read_journal(self) -> tuple[JournalEntry, ...]:
+        connection = self._connect()
+        try:
+            entry_ids = tuple(
+                row["entry_id"]
+                for row in connection.execute(
+                    "SELECT entry_id FROM journal_entries ORDER BY entry_id"
+                )
+            )
+            entries = tuple(self._read_journal_entry(connection, value) for value in entry_ids)
+            if any(entry is None for entry in entries):
+                raise SQLiteSchemaError("stored journal entry disappeared while reading")
+            return tuple(entry for entry in entries if entry is not None)
+        except (
+            sqlite3.DatabaseError,
+            InvalidOperation,
+            TypeError,
+            ValueError,
+        ) as error:
+            raise SQLiteSchemaError("stored journal validation failed") from error
         finally:
             connection.close()
 
@@ -379,7 +603,7 @@ class SQLiteStore:
                     migration_id,
                     True,
                     source_hash,
-                    TransactionMetrics(0, 0, 0, 0),
+                    TransactionMetrics(0, 0, 0, 0, 0, 0),
                 )
             event_counts = self._write_events(connection, events)
             quarantine_counts = self._write_quarantine(connection, items)
@@ -393,7 +617,12 @@ class SQLiteStore:
                 False,
                 source_hash,
                 TransactionMetrics(
-                    event_counts[0], event_counts[1], quarantine_counts[0], quarantine_counts[1]
+                    event_counts[0],
+                    event_counts[1],
+                    0,
+                    0,
+                    quarantine_counts[0],
+                    quarantine_counts[1],
                 ),
             )
         except Exception:
