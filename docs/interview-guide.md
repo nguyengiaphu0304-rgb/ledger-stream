@@ -18,5 +18,10 @@ v1.0 should move the same contracts behind a transactional adapter.
 The SQLite boundary demonstrates why a transaction matters: accepted events and their quarantine
 evidence either commit together or remain completely absent. `BEGIN IMMEDIATE` provides local writer
 coordination, while exact schema checks and migration fingerprints make compatibility explicit. The
-trade-off is intentionally visible: events/quarantine are transactional now, but journal postings
-still require a schema and migration design before the adapter can satisfy the full v1.0 roadmap.
+schema-version trade-off is intentionally visible: adding normalized journal lineage requires an
+offline v1-to-v2 migration and more joins.
+
+Journal storage is normalized instead of a JSON blob so foreign keys can enforce event and correction
+lineage. The database does not calculate accounting truth: reads reconstruct `JournalEntry`, causing
+the domain model to re-check positive Decimal postings, one currency and exact balance. This keeps a
+single invariant authority while still gaining relational integrity and atomic multi-table writes.

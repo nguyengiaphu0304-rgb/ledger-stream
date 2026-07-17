@@ -16,7 +16,7 @@ and does not process real customer data.
 - Reconciliation is order-independent, quarantines ambiguous lineage and preserves corrections.
 - Quarantine JSONL is canonical, bounded, conflict-safe and atomically replaced after fsync.
 - Structured write metrics contain counts and byte size, never transaction payload fields.
-- SQLite persists events and quarantine evidence in one versioned, rollback-safe transaction.
+- SQLite persists events, normalized journal postings and quarantine evidence in one transaction.
 - JSONL migration IDs bind to SHA-256 fingerprints and reject changed source bytes on replay.
 - Logs contain counts and event hashes, never raw descriptions or account references.
 
@@ -40,7 +40,7 @@ data model, threat model, roadmap and interview trade-offs.
 
 ## Limitations
 
-The current milestone supports one strict CSV schema, local JSONL persistence, a transactional
-SQLite adapter for events/quarantine and deterministic journal reconciliation. It does not yet
-persist journal postings in SQLite or provide distributed services, FX conversion, authenticated
-source signatures or production telemetry export.
+The current milestone supports one strict CSV schema, local JSONL persistence, transactional SQLite
+events/journals/quarantine and deterministic reconciliation. It does not provide distributed
+services, FX conversion, authenticated source signatures, online schema upgrades or production
+telemetry export.

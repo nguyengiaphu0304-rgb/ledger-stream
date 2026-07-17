@@ -23,6 +23,7 @@ from .quarantine import (
 from .sqlite_store import (
     MigrationConflictError,
     MigrationResult,
+    SchemaMigrationStage,
     SQLiteConflictError,
     SQLiteSchemaError,
     SQLiteStore,
@@ -53,6 +54,7 @@ __all__ = [
     "QuarantineReason",
     "QuarantineWriteMetrics",
     "ReconciliationReport",
+    "SchemaMigrationStage",
     "SQLiteConflictError",
     "SQLiteSchemaError",
     "SQLiteStore",
