@@ -12,6 +12,8 @@ and does not process real customer data.
 - Exact redelivery is idempotent. Reusing an event ID with different content fails closed.
 - CSV headers are exact and timestamps must be timezone-aware and not in the future.
 - Persistence validates the existing ledger before an atomic replace.
+- Journal entries require positive Decimal postings that balance exactly in one currency.
+- Reconciliation is order-independent, quarantines ambiguous lineage and preserves corrections.
 - Logs contain counts and event hashes, never raw descriptions or account references.
 
 ## Setup and verification
@@ -34,6 +36,6 @@ data model, threat model, roadmap and interview trade-offs.
 
 ## Limitations
 
-The current milestone supports one strict CSV schema and local single-writer JSONL persistence.
-It does not yet provide database transactions, distributed locking, FX conversion, reconciliation,
-late-arrival policy or production observability.
+The current milestone supports one strict CSV schema, local single-writer JSONL persistence and
+deterministic in-memory journal reconciliation. It does not yet provide database transactions,
+distributed locking, FX conversion, persisted quarantine storage or production observability.
