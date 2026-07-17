@@ -11,7 +11,7 @@
 
 - [x] Balanced journal model and deterministic reconciliation reports
 - [x] Late-arrival, correction and quarantine policies
-- [ ] Structured operational metrics and failure injection
+- [x] Structured operational metrics and failure injection
 
 ## v1.0 portfolio release
 
