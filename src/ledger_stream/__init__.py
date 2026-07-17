@@ -9,6 +9,17 @@ from .journal import (
     reconcile,
 )
 from .model import LedgerEvent, Money, ValidationError
+from .quarantine import (
+    QuarantineConflictError,
+    QuarantineCorruptionError,
+    QuarantineLimitError,
+    QuarantineLimits,
+    QuarantinePersistenceError,
+    QuarantineWriteMetrics,
+    WriteStage,
+    persist_quarantine,
+    read_quarantine,
+)
 from .store import AppendResult, LedgerCorruptionError, append_events, read_ledger
 
 __all__ = [
@@ -22,11 +33,20 @@ __all__ = [
     "Money",
     "Posting",
     "QuarantineItem",
+    "QuarantineConflictError",
+    "QuarantineCorruptionError",
+    "QuarantineLimitError",
+    "QuarantineLimits",
+    "QuarantinePersistenceError",
     "QuarantineReason",
+    "QuarantineWriteMetrics",
     "ReconciliationReport",
     "ValidationError",
+    "WriteStage",
     "append_events",
     "ingest_csv",
+    "persist_quarantine",
+    "read_quarantine",
     "read_ledger",
     "reconcile",
 ]

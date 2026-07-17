@@ -14,6 +14,8 @@ and does not process real customer data.
 - Persistence validates the existing ledger before an atomic replace.
 - Journal entries require positive Decimal postings that balance exactly in one currency.
 - Reconciliation is order-independent, quarantines ambiguous lineage and preserves corrections.
+- Quarantine JSONL is canonical, bounded, conflict-safe and atomically replaced after fsync.
+- Structured write metrics contain counts and byte size, never transaction payload fields.
 - Logs contain counts and event hashes, never raw descriptions or account references.
 
 ## Setup and verification
@@ -36,6 +38,6 @@ data model, threat model, roadmap and interview trade-offs.
 
 ## Limitations
 
-The current milestone supports one strict CSV schema, local single-writer JSONL persistence and
-deterministic in-memory journal reconciliation. It does not yet provide database transactions,
-distributed locking, FX conversion, persisted quarantine storage or production observability.
+The current milestone supports one strict CSV schema, local single-writer JSONL ledger/quarantine
+persistence and deterministic journal reconciliation. It does not yet provide database
+transactions, distributed locking, FX conversion or production telemetry export.

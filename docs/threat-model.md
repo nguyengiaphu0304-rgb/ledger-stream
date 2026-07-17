@@ -7,5 +7,10 @@ logs payload fields. It does not defend against a malicious host administrator, 
 disk rollback or compromise of the original publisher.
 
 The journal rejects zero, negative, unbalanced, mixed-currency and duplicate postings. Reconciliation
-quarantines conflicting identifiers, missing sources and invalid correction graphs. Its residual
-risks include in-memory-only quarantine, unbounded input size and no external source signature.
+quarantines conflicting identifiers, missing sources and invalid correction graphs before bounded
+persistence. It does not infer or fabricate missing accounting data.
+
+Quarantine persistence rejects symlinks, malformed/noncanonical JSONL, conflicting identities and
+unknown schema fields. Default limits are 10,000 records and 4 MiB. Fault-injection tests verify that
+failures before atomic replace retain the prior bytes and clean temporary files. Remaining risks are
+single-process coordination, filesystem/host compromise and lack of an authenticated source signature.

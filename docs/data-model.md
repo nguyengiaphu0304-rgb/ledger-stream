@@ -13,3 +13,7 @@ earlier entry and records a non-blank reason; reconciliation supersedes rather t
 Quarantine records contain only an item ID, stable reason code and content hash. Current reasons
 cover conflicting event IDs, duplicate entry IDs, unknown source events, orphan corrections,
 correction cycles and events after the reconciliation cutoff.
+
+Persisted quarantine schema v1 contains exactly `schema_version`, `item_id`, `reason` and
+`content_hash`. Records are newline-delimited canonical JSON ordered by ID, reason and hash. Write
+metrics contain exactly `duplicates`, `inserted`, `persisted_bytes` and `total_records` integers.
