@@ -1,4 +1,5 @@
 from datetime import UTC, datetime, timedelta
+from decimal import Decimal
 from hashlib import sha256
 from pathlib import Path
 
@@ -42,6 +43,12 @@ def test_ingests_fixture_and_preserves_decimal_values() -> None:
 def test_rejects_unsafe_money(amount: str) -> None:
     with pytest.raises(ValidationError):
         Money.parse(amount, "CAD")
+
+
+@pytest.mark.parametrize("amount", [float("nan"), 1.0, Decimal("NaN"), Decimal("1.001")])
+def test_money_constructor_cannot_bypass_decimal_invariants(amount: object) -> None:
+    with pytest.raises(ValidationError):
+        Money(amount, "CAD")  # type: ignore[arg-type]
 
 
 def test_rejects_hash_and_future_timestamp() -> None:

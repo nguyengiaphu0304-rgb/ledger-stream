@@ -20,23 +20,27 @@ class Money:
     amount: Decimal
     currency: str
 
+    def __post_init__(self) -> None:
+        if not isinstance(self.amount, Decimal):
+            raise ValidationError("amount must be a Decimal")
+        if not _CURRENCY.fullmatch(self.currency):
+            raise ValidationError("currency must be a three-letter uppercase code")
+        if not self.amount.is_finite():
+            raise ValidationError("amount must be finite")
+        exponent = self.amount.as_tuple().exponent
+        if not isinstance(exponent, int) or exponent < -2:
+            raise ValidationError("amount supports at most two decimal places")
+        if self.amount == 0:
+            object.__setattr__(self, "amount", Decimal("0.00"))
+
     @classmethod
     def parse(cls, amount: str, currency: str) -> Money:
-        if not _CURRENCY.fullmatch(currency):
-            raise ValidationError("currency must be a three-letter uppercase code")
         if "," in amount or "_" in amount or amount.strip() != amount:
             raise ValidationError("amount must use canonical decimal notation")
         try:
             value = Decimal(amount)
         except InvalidOperation as error:
             raise ValidationError("amount is not a decimal") from error
-        if not value.is_finite():
-            raise ValidationError("amount must be finite")
-        exponent = value.as_tuple().exponent
-        if not isinstance(exponent, int) or exponent < -2:
-            raise ValidationError("amount supports at most two decimal places")
-        if value == 0:
-            value = Decimal("0.00")
         return cls(value, currency)
 
     def canonical_amount(self) -> str:
