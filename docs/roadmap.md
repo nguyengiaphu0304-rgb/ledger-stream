@@ -16,5 +16,7 @@
 ## v1.0 portfolio release
 
 - [ ] Transactional storage adapter and migration contract
+  - [x] Atomic SQLite events/quarantine storage and fingerprinted JSONL migration
+  - [ ] Journal/posting persistence and forward schema migration
 - [ ] Performance, recovery and data-quality evidence
 - [ ] Release notes, demo and verified package

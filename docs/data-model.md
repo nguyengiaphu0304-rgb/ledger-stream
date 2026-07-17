@@ -17,3 +17,8 @@ correction cycles and events after the reconciliation cutoff.
 Persisted quarantine schema v1 contains exactly `schema_version`, `item_id`, `reason` and
 `content_hash`. Records are newline-delimited canonical JSON ordered by ID, reason and hash. Write
 metrics contain exactly `duplicates`, `inserted`, `persisted_bytes` and `total_records` integers.
+
+SQLite schema version 1 stores ledger event fields using canonical ISO 8601 timestamps and decimal
+text, plus the verified content hash. Quarantine rows preserve the same three-field evidence model.
+Migration rows contain only a canonical migration ID and SHA-256 fingerprints for the ledger and
+quarantine source files. The transaction metric schema contains four integer insert/duplicate counts.

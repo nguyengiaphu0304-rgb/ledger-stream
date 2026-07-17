@@ -14,3 +14,9 @@ The quarantine adapter deliberately rewrites a bounded canonical file. This make
 idempotency and crash behavior observable without a database. Fault hooks prove pre-replace recovery
 while privacy-safe metrics expose operational volume. The trade-off remains single-writer throughput;
 v1.0 should move the same contracts behind a transactional adapter.
+
+The SQLite boundary demonstrates why a transaction matters: accepted events and their quarantine
+evidence either commit together or remain completely absent. `BEGIN IMMEDIATE` provides local writer
+coordination, while exact schema checks and migration fingerprints make compatibility explicit. The
+trade-off is intentionally visible: events/quarantine are transactional now, but journal postings
+still require a schema and migration design before the adapter can satisfy the full v1.0 roadmap.
