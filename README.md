@@ -1,5 +1,39 @@
 # Ledger Stream
 
-Ledger Stream is an in-progress educational financial-data pipeline. The repository is being built in reviewable milestones; no production-readiness claim is made yet.
+Ledger Stream is an educational, auditable ingestion pipeline for synthetic financial
+transactions. It converts strict CSV inputs into a checksummed append-only JSONL ledger while
+making duplicate delivery safe and conflicting identifiers explicit. It is not banking software
+and does not process real customer data.
 
-The first milestone will establish typed ingestion contracts, idempotent processing, provenance, deterministic fixtures, failure handling, tests, CI, and architecture documentation.
+## Trust boundaries
+
+- Money is parsed as `Decimal`; binary floating point is rejected.
+- Every batch records source, license, retrieval time, schema version and SHA-256.
+- Exact redelivery is idempotent. Reusing an event ID with different content fails closed.
+- CSV headers are exact and timestamps must be timezone-aware and not in the future.
+- Persistence validates the existing ledger before an atomic replace.
+- Logs contain counts and event hashes, never raw descriptions or account references.
+
+## Setup and verification
+
+```bash
+python -m venv .venv
+source .venv/bin/activate
+python -m pip install -e '.[dev]'
+ruff check src tests
+ruff format --check src tests
+mypy src
+pytest
+python -m build
+python -m pip check
+pip-audit
+```
+
+The tests and fixtures are synthetic, offline and MIT licensed. See `docs/` for architecture,
+data model, threat model, roadmap and interview trade-offs.
+
+## Limitations
+
+The current milestone supports one strict CSV schema and local single-writer JSONL persistence.
+It does not yet provide database transactions, distributed locking, FX conversion, reconciliation,
+late-arrival policy or production observability.

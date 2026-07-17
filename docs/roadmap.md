@@ -1,0 +1,20 @@
+# Roadmap
+
+## v0.1 trustworthy ingestion
+
+- [x] Provenance and schema validation
+- [x] Decimal money and canonical event hashes
+- [x] Idempotent, conflict-aware atomic local ledger
+- [x] Synthetic offline fixtures and CI
+
+## v0.2 reconciliation and observability
+
+- [ ] Balanced journal model and reconciliation reports
+- [ ] Late-arrival, correction and quarantine policies
+- [ ] Structured operational metrics and failure injection
+
+## v1.0 portfolio release
+
+- [ ] Transactional storage adapter and migration contract
+- [ ] Performance, recovery and data-quality evidence
+- [ ] Release notes, demo and verified package
