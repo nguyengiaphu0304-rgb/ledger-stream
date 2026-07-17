@@ -17,3 +17,9 @@ It validates the complete prior file, merges by item identity, enforces record/b
 through a same-directory temporary file followed by flush, fsync and atomic replace. Explicit fault
 hooks cover temporary creation, post-flush and pre-replace recovery boundaries. They are test seams,
 not production retry controls.
+
+`sqlite_store` is the transactional boundary for ledger events and quarantine evidence. Startup
+accepts only a new database or schema version 1 with the exact expected tables and columns. A batch
+uses `BEGIN IMMEDIATE`; conflicts or injected failures roll back every table. JSONL migration records
+the SHA-256 of both source files under a caller-supplied migration ID, making exact replay a no-op and
+source drift an error. Journal entry persistence remains deliberately outside this milestone.

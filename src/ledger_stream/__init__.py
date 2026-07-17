@@ -20,6 +20,16 @@ from .quarantine import (
     persist_quarantine,
     read_quarantine,
 )
+from .sqlite_store import (
+    MigrationConflictError,
+    MigrationResult,
+    SQLiteConflictError,
+    SQLiteSchemaError,
+    SQLiteStore,
+    SQLiteStoreError,
+    TransactionMetrics,
+    TransactionStage,
+)
 from .store import AppendResult, LedgerCorruptionError, append_events, read_ledger
 
 __all__ = [
@@ -31,6 +41,8 @@ __all__ = [
     "LedgerCorruptionError",
     "LedgerEvent",
     "Money",
+    "MigrationConflictError",
+    "MigrationResult",
     "Posting",
     "QuarantineItem",
     "QuarantineConflictError",
@@ -41,6 +53,12 @@ __all__ = [
     "QuarantineReason",
     "QuarantineWriteMetrics",
     "ReconciliationReport",
+    "SQLiteConflictError",
+    "SQLiteSchemaError",
+    "SQLiteStore",
+    "SQLiteStoreError",
+    "TransactionMetrics",
+    "TransactionStage",
     "ValidationError",
     "WriteStage",
     "append_events",

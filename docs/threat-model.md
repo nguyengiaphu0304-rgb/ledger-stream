@@ -14,3 +14,9 @@ Quarantine persistence rejects symlinks, malformed/noncanonical JSONL, conflicti
 unknown schema fields. Default limits are 10,000 records and 4 MiB. Fault-injection tests verify that
 failures before atomic replace retain the prior bytes and clean temporary files. Remaining risks are
 single-process coordination, filesystem/host compromise and lack of an authenticated source signature.
+
+SQLite transactions protect against partial multi-table writes and coordinate local writers.
+Startup rejects symlink paths, unversioned databases with existing tables, unsupported versions and
+schema-column drift. Migration IDs reject changed source fingerprints. SQLite does not protect
+against a malicious host, copied/rolled-back database files, disk exhaustion or an unauthenticated
+source publisher; journal postings are not yet migrated into this adapter.
