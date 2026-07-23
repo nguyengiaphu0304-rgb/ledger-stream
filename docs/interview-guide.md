@@ -25,3 +25,9 @@ Journal storage is normalized instead of a JSON blob so foreign keys can enforce
 lineage. The database does not calculate accounting truth: reads reconstruct `JournalEntry`, causing
 the domain model to re-check positive Decimal postings, one currency and exact balance. This keeps a
 single invariant authority while still gaining relational integrity and atomic multi-table writes.
+
+The release gate separates evidence from claims. A deterministic synthetic workload exercises two
+local writers, full logical reads and backup restoration. Timings use deliberately loose budgets to
+catch major regressions, not to advertise throughput. Quality reports contain counts and hashes only.
+This demonstrates local correctness and recoverability while leaving distributed coordination,
+online migration and real power-loss testing explicitly outside scope.

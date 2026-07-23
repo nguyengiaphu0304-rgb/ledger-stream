@@ -3,8 +3,8 @@
 Protected properties are monetary precision, provenance, event uniqueness and ledger integrity.
 Expected threats include malformed CSV, formula-like text, hash substitution, duplicate delivery,
 conflicting IDs, truncated files and accidental sensitive logging. The core fails closed and never
-logs payload fields. It does not defend against a malicious host administrator, concurrent writers,
-disk rollback or compromise of the original publisher.
+logs payload fields. JSONL adapters do not defend against concurrent writers; no adapter defends
+against a malicious host administrator, disk rollback or compromise of the original publisher.
 
 The journal rejects zero, negative, unbalanced, mixed-currency and duplicate postings. Reconciliation
 quarantines conflicting identifiers, missing sources and invalid correction graphs before bounded
@@ -25,3 +25,8 @@ Schema version 2 uses foreign keys for source events, correction targets and chi
 Domain reconstruction detects corrupted posting amounts, directions, order, balance or content hash.
 The v1-to-v2 DDL migration is transactional and has rollback evidence. Residual threats include
 malicious database administrators, disk rollback/exhaustion and unavailable backup recovery.
+
+Backup creation rejects symlink and non-file destinations, validates the copied database before
+replacement and preserves prior bytes under injected pre-replace failures. Quality evidence exposes
+only counts, hashes and timings. Remaining threats include destination path races by a malicious local
+user, filesystem semantics without durable rename, copied stale backups and untested real power loss.

@@ -7,6 +7,7 @@ from pathlib import Path
 import pytest
 
 from ledger_stream import (
+    BackupStage,
     Direction,
     JournalEntry,
     LedgerEvent,
@@ -19,6 +20,7 @@ from ledger_stream import (
     SQLiteConflictError,
     SQLiteSchemaError,
     SQLiteStore,
+    SQLiteStoreError,
     TransactionStage,
     append_events,
     persist_quarantine,
@@ -366,3 +368,76 @@ def test_schema_v1_upgrade_failure_rolls_back_tables_and_version(tmp_path: Path)
         )
     } == {"events", "migrations", "quarantine"}
     connection.close()
+
+
+def test_data_quality_report_and_atomic_backup_recovery(tmp_path: Path) -> None:
+    source = tmp_path / "ledger.sqlite3"
+    backup = tmp_path / "backup.sqlite3"
+    store = SQLiteStore(source)
+    entry = journal_entry("entry-1", "event-1")
+    store.apply([event("event-1")], [quarantine("item-1")], entries=[entry])
+
+    report = store.data_quality_report()
+    assert report.as_dict() == {
+        "events": 1,
+        "foreign_key_violations": 0,
+        "integrity_check": "ok",
+        "journal_entries": 1,
+        "logical_sha256": report.logical_sha256,
+        "postings": 2,
+        "quarantine_items": 1,
+        "schema_version": 2,
+    }
+    assert len(report.logical_sha256) == 64
+    assert store.backup_to(backup) == report
+    restored = SQLiteStore(backup)
+    assert restored.data_quality_report() == report
+    assert restored.read_events() == store.read_events()
+    assert restored.read_journal() == store.read_journal()
+    assert restored.read_quarantine() == store.read_quarantine()
+
+
+@pytest.mark.parametrize("stage", list(BackupStage))
+def test_backup_failure_preserves_prior_destination(tmp_path: Path, stage: BackupStage) -> None:
+    source = tmp_path / "ledger.sqlite3"
+    destination = tmp_path / "backup.sqlite3"
+    store = SQLiteStore(source)
+    store.apply([event("event-1")], [], entries=[journal_entry("entry-1", "event-1")])
+    destination.write_bytes(b"prior backup bytes")
+
+    def fail_at(current: BackupStage) -> None:
+        if current is stage:
+            raise OSError("synthetic backup failure")
+
+    with pytest.raises(OSError, match="synthetic backup failure"):
+        store.backup_to(destination, fault_injector=fail_at)
+    assert destination.read_bytes() == b"prior backup bytes"
+    assert list(tmp_path.glob(".*.tmp")) == []
+
+
+def test_backup_rejects_source_and_symlink_destination(tmp_path: Path) -> None:
+    source = tmp_path / "ledger.sqlite3"
+    store = SQLiteStore(source)
+    with pytest.raises(SQLiteStoreError, match="differ"):
+        store.backup_to(source)
+    target = tmp_path / "target.sqlite3"
+    target.write_bytes(b"target")
+    link = tmp_path / "backup.sqlite3"
+    try:
+        link.symlink_to(target)
+    except OSError:
+        pytest.skip("symbolic links are unavailable")
+    with pytest.raises(SQLiteStoreError, match="symbolic link"):
+        store.backup_to(link)
+
+
+def test_data_quality_report_detects_corrupt_domain_rows(tmp_path: Path) -> None:
+    path = tmp_path / "ledger.sqlite3"
+    store = SQLiteStore(path)
+    store.apply([event("event-1")], [], entries=[journal_entry("entry-1", "event-1")])
+    connection = sqlite3.connect(path)
+    connection.execute("UPDATE postings SET amount = '11.11' WHERE position = 0")
+    connection.commit()
+    connection.close()
+    with pytest.raises(SQLiteSchemaError):
+        store.data_quality_report()

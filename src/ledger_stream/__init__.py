@@ -1,3 +1,4 @@
+from .evidence import EvidenceError, generate_release_evidence, verify_release_evidence_file
 from .ingestion import BatchProvenance, IngestionError, ingest_csv
 from .journal import (
     Direction,
@@ -21,6 +22,8 @@ from .quarantine import (
     read_quarantine,
 )
 from .sqlite_store import (
+    BackupStage,
+    DataQualityReport,
     MigrationConflictError,
     MigrationResult,
     SchemaMigrationStage,
@@ -35,8 +38,11 @@ from .store import AppendResult, LedgerCorruptionError, append_events, read_ledg
 
 __all__ = [
     "AppendResult",
+    "BackupStage",
     "BatchProvenance",
+    "DataQualityReport",
     "Direction",
+    "EvidenceError",
     "IngestionError",
     "JournalEntry",
     "LedgerCorruptionError",
@@ -64,9 +70,11 @@ __all__ = [
     "ValidationError",
     "WriteStage",
     "append_events",
+    "generate_release_evidence",
     "ingest_csv",
     "persist_quarantine",
     "read_quarantine",
     "read_ledger",
     "reconcile",
+    "verify_release_evidence_file",
 ]
