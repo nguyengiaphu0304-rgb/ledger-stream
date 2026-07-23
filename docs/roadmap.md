@@ -18,5 +18,5 @@
 - [x] Transactional storage adapter and migration contract
   - [x] Atomic SQLite events/quarantine storage and fingerprinted JSONL migration
   - [x] Journal/posting persistence and forward schema migration
-- [ ] Performance, recovery and data-quality evidence
+- [x] Performance, recovery and data-quality evidence
 - [ ] Release notes, demo and verified package

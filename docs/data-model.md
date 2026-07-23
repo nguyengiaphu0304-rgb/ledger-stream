@@ -24,3 +24,8 @@ Migration rows contain only a canonical migration ID and SHA-256 fingerprints fo
 quarantine source files. Journal headers reference an optional correction target; ordered source rows
 reference events; ordered posting rows store account, direction, decimal amount and currency. The
 transaction metric schema contains six integer insert/duplicate counts.
+
+Release evidence schema `ledger-stream.release-evidence.v1` contains only environment versions,
+synthetic workload sizes, timings, regression budgets, database counts, integrity status and logical
+SHA-256. It excludes descriptions, account references, monetary values and source media. Source and
+recovery quality reports must match exactly.

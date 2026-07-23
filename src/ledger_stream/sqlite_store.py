@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import json
+import os
 import sqlite3
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
@@ -42,6 +44,11 @@ class SchemaMigrationStage(StrEnum):
     AFTER_V2_TABLES = "after_v2_tables"
 
 
+class BackupStage(StrEnum):
+    AFTER_COPY = "after_copy"
+    BEFORE_REPLACE = "before_replace"
+
+
 @dataclass(frozen=True, slots=True)
 class TransactionMetrics:
     events_inserted: int
@@ -68,6 +75,30 @@ class MigrationResult:
     replayed: bool
     source_sha256: str
     metrics: TransactionMetrics
+
+
+@dataclass(frozen=True, slots=True)
+class DataQualityReport:
+    schema_version: int
+    events: int
+    journal_entries: int
+    postings: int
+    quarantine_items: int
+    integrity_check: str
+    foreign_key_violations: int
+    logical_sha256: str
+
+    def as_dict(self) -> dict[str, int | str]:
+        return {
+            "events": self.events,
+            "foreign_key_violations": self.foreign_key_violations,
+            "integrity_check": self.integrity_check,
+            "journal_entries": self.journal_entries,
+            "logical_sha256": self.logical_sha256,
+            "postings": self.postings,
+            "quarantine_items": self.quarantine_items,
+            "schema_version": self.schema_version,
+        }
 
 
 _SCHEMA_VERSION = 2
@@ -566,6 +597,124 @@ class SQLiteStore:
             raise SQLiteSchemaError("stored quarantine validation failed") from error
         finally:
             connection.close()
+
+    def data_quality_report(self) -> DataQualityReport:
+        """Validate relational and domain integrity without exposing transaction payloads."""
+        connection = self._connect()
+        try:
+            connection.execute("BEGIN")
+            integrity_rows = tuple(
+                str(row[0]) for row in connection.execute("PRAGMA integrity_check")
+            )
+            if integrity_rows != ("ok",):
+                raise SQLiteSchemaError("database integrity check failed")
+            foreign_key_violations = tuple(connection.execute("PRAGMA foreign_key_check"))
+            if foreign_key_violations:
+                raise SQLiteSchemaError("database foreign-key integrity check failed")
+            counts = {
+                table: int(connection.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0])
+                for table in ("events", "journal_entries", "postings", "quarantine")
+            }
+            hashes = {
+                "events": tuple(
+                    row[0]
+                    for row in connection.execute(
+                        "SELECT content_hash FROM events ORDER BY event_id"
+                    )
+                ),
+                "journal_entries": tuple(
+                    row[0]
+                    for row in connection.execute(
+                        "SELECT content_hash FROM journal_entries ORDER BY entry_id"
+                    )
+                ),
+                "quarantine": tuple(
+                    row[0]
+                    for row in connection.execute(
+                        "SELECT content_hash FROM quarantine ORDER BY item_id"
+                    )
+                ),
+            }
+            logical_sha256 = sha256(
+                json.dumps(hashes, separators=(",", ":"), sort_keys=True).encode("utf-8")
+            ).hexdigest()
+            connection.rollback()
+        except sqlite3.DatabaseError as error:
+            connection.rollback()
+            raise SQLiteSchemaError("database quality validation failed") from error
+        finally:
+            connection.close()
+
+        # Domain reads independently verify Decimal values, hashes, ordering and journal balance.
+        events = self.read_events()
+        entries = self.read_journal()
+        quarantine = self.read_quarantine()
+        if (len(events), len(entries), len(quarantine)) != (
+            counts["events"],
+            counts["journal_entries"],
+            counts["quarantine"],
+        ):
+            raise SQLiteSchemaError("database changed during quality validation")
+        return DataQualityReport(
+            schema_version=_SCHEMA_VERSION,
+            events=counts["events"],
+            journal_entries=counts["journal_entries"],
+            postings=counts["postings"],
+            quarantine_items=counts["quarantine"],
+            integrity_check="ok",
+            foreign_key_violations=len(foreign_key_violations),
+            logical_sha256=logical_sha256,
+        )
+
+    def backup_to(
+        self,
+        destination: Path,
+        *,
+        fault_injector: Callable[[BackupStage], None] | None = None,
+    ) -> DataQualityReport:
+        """Create and validate an atomic local backup.
+
+        Any prior destination remains unchanged when a pre-replace operation fails.
+        """
+        if destination == self.path:
+            raise SQLiteStoreError("backup destination must differ from source database")
+        if destination.is_symlink():
+            raise SQLiteStoreError("backup destination cannot be a symbolic link")
+        if destination.exists() and not destination.is_file():
+            raise SQLiteStoreError("backup destination must be a regular file")
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        temporary = destination.parent / f".{destination.name}.{os.getpid()}.tmp"
+        if temporary.exists() or temporary.is_symlink():
+            raise SQLiteStoreError("backup temporary path already exists")
+        source = self._connect()
+        target: sqlite3.Connection | None = None
+        try:
+            target = sqlite3.connect(temporary)
+            source.backup(target)
+            target.commit()
+            target.close()
+            target = None
+            with temporary.open("rb") as handle:
+                os.fsync(handle.fileno())
+            if fault_injector is not None:
+                fault_injector(BackupStage.AFTER_COPY)
+            report = SQLiteStore(temporary).data_quality_report()
+            if fault_injector is not None:
+                fault_injector(BackupStage.BEFORE_REPLACE)
+            if destination.is_symlink():
+                raise SQLiteStoreError("backup destination became a symbolic link")
+            os.replace(temporary, destination)
+            directory_fd = os.open(destination.parent, os.O_RDONLY)
+            try:
+                os.fsync(directory_fd)
+            finally:
+                os.close(directory_fd)
+            return report
+        finally:
+            source.close()
+            if target is not None:
+                target.close()
+            temporary.unlink(missing_ok=True)
 
     def migrate_jsonl(
         self, ledger_path: Path, quarantine_path: Path, *, migration_id: str

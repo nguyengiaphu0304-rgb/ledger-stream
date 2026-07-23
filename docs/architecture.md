@@ -5,7 +5,8 @@ batch against provenance and converts the exact schema into domain objects. `mod
 money and event hashing. `store` validates the complete existing ledger before atomically replacing
 it with an extended file. Network retrieval is deliberately outside the core.
 
-The first release is single-writer. Multi-process locking and database adapters are future work.
+The bounded JSONL adapters are single-writer. SQLite uses `BEGIN IMMEDIATE` and a busy timeout to
+serialize local writers; it is not a distributed coordination mechanism.
 
 `journal` is a pure domain layer. It validates positive postings, exact single-currency balance and
 immutable correction lineage. Reconciliation sorts externally visible identifiers, treats exact
@@ -29,3 +30,9 @@ Schema version 2 adds normalized `journal_entries`, `entry_sources` and `posting
 correction foreign keys are enforced in the same transaction as new events and quarantine evidence.
 Reads rebuild domain objects rather than trusting stored totals. A valid version-1 database upgrades
 with transactional DDL; an injected pre-version failure restores the complete version-1 schema.
+
+The evidence boundary runs SQLite integrity and foreign-key checks, then reconstructs stored domain
+objects to validate hashes and accounting invariants. Backups use SQLite's online backup API into a
+same-directory temporary database, validate the copy, fsync it and atomically replace the destination.
+The synthetic evidence runner starts two independent local writers, restores a backup and enforces
+generous CI regression budgets. Its timings are environment-specific gates, not product benchmarks.

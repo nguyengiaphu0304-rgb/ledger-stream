@@ -27,6 +27,8 @@ jobs:
       - run: ruff format --check src tests
       - run: mypy src
       - run: pytest
+      - run: python scripts/release_evidence.py --output release-evidence.json
+      - run: python scripts/release_evidence.py --verify release-evidence.json
       - run: python -m build
       - run: python -m pip check
       - run: pip-audit
