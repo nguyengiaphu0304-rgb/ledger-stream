@@ -30,3 +30,8 @@ Backup creation rejects symlink and non-file destinations, validates the copied 
 replacement and preserves prior bytes under injected pre-replace failures. Quality evidence exposes
 only counts, hashes and timings. Remaining threats include destination path races by a malicious local
 user, filesystem semantics without durable rename, copied stale backups and untested real power loss.
+
+Demo verification rejects symlinks, missing or extra files, schema/version drift and changed bytes.
+Package verification rejects extra archives, unsafe traversal paths, non-regular archive members,
+metadata drift and checksum mismatch. SHA-256 detects accidental or untrusted-mirror changes but is
+not a publisher signature; artifact signing and verifiable build provenance remain residual risks.

@@ -1,9 +1,18 @@
 # Ledger Stream
 
-Ledger Stream is an educational, auditable ingestion pipeline for synthetic financial
-transactions. It converts strict CSV inputs into a checksummed append-only JSONL ledger while
-making duplicate delivery safe and conflicting identifiers explicit. It is not banking software
-and does not process real customer data.
+Ledger Stream is an educational, auditable ingestion and reconciliation pipeline for synthetic
+financial events. It turns provenance-bound CSV batches into balanced journals and transactional
+SQLite state while making duplicate delivery safe, conflicts explicit, backups verifiable and
+recovery measurable. It is not banking software, financial advice or a production trading system.
+
+## What it demonstrates
+
+- Strict, provenance-aware UTF-8 CSV ingestion with `Decimal` money.
+- Exact idempotency, immutable identities and append-only correction lineage.
+- Double-entry debit/credit invariants and deterministic reconciliation.
+- Transactional SQLite persistence for events, journals, postings and quarantine evidence.
+- Atomic validated backups, schema migrations, fault injection and privacy-safe quality reports.
+- Reproducible synthetic demo and independently verified wheel/sdist packages.
 
 ## Trust boundaries
 
@@ -28,23 +37,42 @@ and does not process real customer data.
 python -m venv .venv
 source .venv/bin/activate
 python -m pip install -e '.[dev]'
-ruff check src tests
-ruff format --check src tests
-mypy src
+ruff check src tests scripts
+ruff format --check src tests scripts
+mypy src tests scripts
 pytest
 python -m build
 python -m pip check
 pip-audit
 python scripts/release_evidence.py --output release-evidence.json
 python scripts/release_evidence.py --verify release-evidence.json
+python scripts/demo.py --output demo-output
+python scripts/demo.py --verify demo-output
+python scripts/verify_release.py --dist dist --write-checksums
 ```
 
-The tests and fixtures are synthetic, offline and MIT licensed. See `docs/` for architecture,
-data model, threat model, roadmap and interview trade-offs.
+The demo creates a strict synthetic CSV, balanced journal entries, a transactional SQLite database,
+a validated backup, `summary.md` and a hash-bound `manifest.json`. See
+[`docs/demo.md`](docs/demo.md) for expected evidence and reproducibility details. All tests and
+fixtures are synthetic, offline and MIT licensed.
+
+## Architecture and design
+
+`ingestion` validates provenance and creates immutable events. `journal` enforces double-entry
+invariants and reconciliation policy. `sqlite_store` owns transaction, migration, quality and
+backup boundaries. `demo`, `evidence` and `release` produce independently verifiable portfolio
+evidence. Detailed decisions, threat boundaries and trade-offs live in [`docs/`](docs/).
+
+## Release status
+
+The source tree is a verified `v1.0.0` release candidate. CI builds and smoke-tests both wheel and
+sdist on Python 3.11 and 3.12 and publishes workflow artifacts with SHA-256 checksums. A GitHub tag
+or Release is not claimed until it is actually published and verified.
 
 ## Limitations
 
-The current milestone supports one strict CSV schema, local JSONL persistence, transactional SQLite
-events/journals/quarantine and deterministic reconciliation. It does not provide distributed
-services, FX conversion, authenticated source signatures, online schema upgrades or production
-telemetry export. Evidence timings are generous CI regression gates, not general hardware benchmarks.
+The project supports one strict CSV schema and local single-node operation. It does not provide
+distributed consensus, FX conversion, authenticated publisher signatures, online schema upgrades,
+remote backup retention, production telemetry or regulatory controls. SQLite concurrency tests and
+timings are generous CI regression gates, not general hardware benchmarks or proof of real power-loss
+durability.

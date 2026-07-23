@@ -19,4 +19,5 @@
   - [x] Atomic SQLite events/quarantine storage and fingerprinted JSONL migration
   - [x] Journal/posting persistence and forward schema migration
 - [x] Performance, recovery and data-quality evidence
-- [ ] Release notes, demo and verified package
+- [x] Release notes, reproducible demo and verified package candidate
+- [ ] Publish and independently verify the `v1.0.0` tag and GitHub Release

@@ -36,3 +36,9 @@ objects to validate hashes and accounting invariants. Backups use SQLite's onlin
 same-directory temporary database, validate the copy, fsync it and atomically replace the destination.
 The synthetic evidence runner starts two independent local writers, restores a backup and enforces
 generous CI regression budgets. Its timings are environment-specific gates, not product benchmarks.
+
+The release boundary has two independent paths. `demo` rebuilds the supported workflow from a
+deterministic synthetic CSV and binds count-only output to input, summary and logical-state hashes.
+`release` treats wheel and sdist as untrusted archives, checking filenames, metadata, member paths,
+member types and checksums before an isolated wheel smoke installation. Neither path publishes a tag
+or release; publication remains a separately verified GitHub action.

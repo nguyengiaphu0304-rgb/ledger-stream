@@ -31,3 +31,10 @@ local writers, full logical reads and backup restoration. Timings use deliberate
 catch major regressions, not to advertise throughput. Quality reports contain counts and hashes only.
 This demonstrates local correctness and recoverability while leaving distributed coordination,
 online migration and real power-loss testing explicitly outside scope.
+
+The v1 release candidate distinguishes reproducibility from packaging safety. The demo is
+deterministic because its input and human-readable result are fixed and hash-bound. Built archives
+are verified rather than claimed byte-for-byte reproducible because standard build timestamps can
+vary. An isolated wheel import proves installability while strict archive inspection limits common
+path-traversal and metadata-drift failures. Publisher signing is intentionally left as a visible
+future control.
